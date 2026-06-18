@@ -44,14 +44,20 @@ class AssignNode:
     def __repr__(self):
         return f"AssignNode({self.name},{self.rightAST})"
 
+class ProgrameNode:
+    def __init__(self,statements):
+        self.statements = statements
+    def __repr__(self):
+        return f"ProgrameNode({self.statements})"
+
+
 def evaluate(node,env):
     if isinstance(node,NumberNode):
         return node.value
     elif isinstance(node,BinOpNode) :
         left = evaluate(node.left,env)
         right = evaluate(node.right,env)
-        op = node.op
-
+        op = node.op    
         if op in "+":
             sum = left + right
         if op in "-":
@@ -62,11 +68,21 @@ def evaluate(node,env):
             sum = left / right
         return sum
     elif isinstance(node,VarNode):
-        return env[node.name]
+        if node.name in env:
+            return env[node.name]
+        else:
+            raise Exception(f"未定义变量: {node.name}")
+            
     elif isinstance(node,AssignNode):
         value = evaluate(node.rightAST,env)
         env[node.name] = value
         return value
+    elif isinstance(node,ProgrameNode):
+        result = None
+        for statement in node.statements:
+            result = evaluate(statement,env)
+        return result
+
 
 def tokenize(text):
     num  = ""
@@ -165,8 +181,11 @@ class Parser:
             rightAST = self.expr()
             return AssignNode(name,rightAST)
 
-        else:   
-            return self.expr()
+        else:  
+            node = self.expr()
+            if self.current_token is not None:
+                raise Exception(f"语法错误：多余的 token: {self.current_token}")
+            return node
     
     def expr(self):
         left = self.term()
@@ -191,31 +210,91 @@ class Parser:
 
 
     def factor(self):
-        token = self.current_token
+        if self.current_token:
+            token = self.current_token
 
-        if token.type == "NUMBER":
-            self.eat()
-            return NumberNode(token.value)
-        
-        elif token.type == "LPAREN":
-            self.eat()
-            node = self.expr()
-            self.eat()
-            return node
+            if token.type == "NUMBER":
+                self.eat()
+                return NumberNode(token.value)
+            
+            elif token.type == "LPAREN":
+                self.eat()
+                node = self.expr()
+                self.eat()
+                return node
 
-        elif token.type =="IDENT":
-            name = token.value
-            self.eat()
-            return VarNode(name)
+            elif token.type =="IDENT":
+                name = token.value
+                self.eat()
+                return VarNode(name)
+        else:
+            raise Exception("语法错误：缺少表达式")
+
+
             
                 
-                
+def parse_program(text):
+    statements = []
+
+    lines = text.splitlines()
+
+    for line in lines:
+        if line.strip() == "":
+            continue
+        try:
+            tokens = list(tokenize(line))
+            parser = Parser(tokens)
+            ast = parser.parse()
+            statements.append(ast)
+        except Exception as e:
+            print("错误:", e)
+            print("-" * 30)
+            return
+
+    return ProgrameNode(statements)                
 
             
             
 
 
 env = {}      
+
+
+def  run(text):
+    try:
+        tokens = list(tokenize(text))
+        parser = Parser(tokens)
+        ast = parser.parse()
+        result = evaluate(ast, env)
+    except Exception as e:
+        print("错误:", e)
+        print("-" * 30)
+        return
+
+    print("输入:", text)
+    print("AST:", ast)
+    print("结果:", result)
+    print("环境:", env)
+    print("-" * 30)
+    
+
+# def run_splitlines(text_lines):
+#     lines = text_lines.splitlines()
+#     for i in lines:
+#         run(i)
+
+
+# run("ab = 10")
+# run("ab + 1 + 2")
+
+# run("x + 1")
+# run("1 +")
+# run("(1 + 2")
+# run("1 2")
+# run("a =")
+# run("")
+# run("10 / 0")
+
 
 # test = "ab+1+2"
 # tokens = list(tokenize(test))
@@ -227,26 +306,20 @@ env = {}
 # print(ast)
 # print(evaluate(ast,env))
 
+#成功实现字符串分行
+texts = """
+a = 10
+a + 1
+"""
+node = parse_program(texts)
 
+# print(node)
+print(evaluate(node,env))
 
-
-
-
-
-def run(text):
-    tokens = list(tokenize(text))
-    parser = Parser(tokens)
-    ast = parser.parse()
-    result = evaluate(ast,env)
-
-    print("输入:", text)
-    print("AST:", ast)
-    print("结果:", result)
-    print("环境:", env)
-    print("-" * 30)
-    
-
-run("ab = 10")
-run("ab + 1 + 2")
-
-
+#parse_program函数的目的是:分割多行字符串 
+# ,对于每一行,仿照之前的操作,先切分成t oken,
+# 然后把tokens丢进Parser类初始化类,
+# 然后用Parser类里的parse函数来创造抽象语法树,
+# 把每一句的抽象语法树加入statements列表中,
+# 最后把这个列表传给ProgramNode类并返回这个类,
+# 这个类定义就是接受statements.
